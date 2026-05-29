@@ -3,6 +3,8 @@
 #include "request.h"
 #include "json/json.h"
 #include "tpm.h"
+#include <algorithm>
+#include <cctype>
 
 extern TpmData tpmdata;
 std::string communicationProofOfPossetion() {
@@ -16,15 +18,27 @@ std::string communicationProofOfPossetion() {
 
 TpmCpp::ByteVec communicationSendRecoveredSecretForAttestation(std::string& credentialFromServer, std::string& secretFromServer) {
 	TpmCpp::ByteVec recoveredSecret = TccTpm::processActivateCredential(credentialFromServer, secretFromServer);
+	if (recoveredSecret.empty()) {
+		std::cout << ">>>Falha ao recuperar o segredo para atestacao." << std::endl;
+		return {};
+	}
 	std::cout << std::endl << std::endl;
 	std::string secretToSend = base64Encode(recoveredSecret,true);
 	std::cout << ">>>Secret encodado para enviar ao servidor: " + secretToSend << std::endl;
 	std::string jsonSecret = JsonSendRecoveredSecret(secretToSend);
 	std::cout << "\n" + jsonSecret << std::endl;
 	std::string responseSecretFromServer = makeRequest(ProcessPhase::SECRET_CHECK_FOR_ATTESTATION, jsonSecret, false);
+	if (responseSecretFromServer.empty() || responseSecretFromServer == "Request Error") {
+		std::cout << ">>>Sem resposta valida do servidor para o secret de atestacao." << std::endl;
+		return {};
+	}
 
-	//recebendo o Json com o novo nonce para atestação
+	//recebendo o Json com o novo nonce para atestaï¿½ï¿½o
 	std::string newNonceJsonFromServerForAttestation = TccTpm::JsonResponseRecoveredSecret(responseSecretFromServer);
+	if (newNonceJsonFromServerForAttestation.empty()) {
+		std::cout << ">>>Nonce vazio recebido do servidor." << std::endl;
+		return {};
+	}
 	TpmCpp::ByteVec newNonceFromServerForAttestationBytes = base64Decode(newNonceJsonFromServerForAttestation);
 	TpmCpp::ByteVec newNonce;
 	
@@ -37,12 +51,15 @@ bool communicationSendQuoteForAttestation() {
 	std::string jsonQuoteToSend = JsonSendQuote(tpmdata.quoteForServer, tpmdata.encodedPCRS, tpmdata.encodedSignatureQuote);
 	std::cout << "\n>>>Quote e pcrs encodados que vao para o servidor: " + jsonQuoteToSend << std::endl;
 	std::string responseQuoteFromServer = makeRequest(ProcessPhase::RESULT_ATTESTATION, jsonQuoteToSend, false);
-	if (responseQuoteFromServer == "true") {
-		return true;
+	responseQuoteFromServer.erase(std::remove_if(responseQuoteFromServer.begin(), responseQuoteFromServer.end(), [](unsigned char ch) {
+		return std::isspace(ch) != 0;
+	}), responseQuoteFromServer.end());
+
+	Json::Value jsonResponse;
+	Json::Reader reader;
+	if (reader.parse(responseQuoteFromServer, jsonResponse) && jsonResponse.isBool()) {
+		return jsonResponse.asBool();
 	}
-	else (responseQuoteFromServer == "false");{
-		return false;
-		
-	}
-	
+
+	return responseQuoteFromServer == "true";
 }

@@ -2,10 +2,12 @@
 #include<curlpp/cURLpp.hpp>
 #include<curlpp/Easy.hpp>
 #include <curlpp/Options.hpp>
+#include <curlpp/Infos.hpp>
 #include <json/json.h>
+#include <list>
 
-#include "request.h";
-#include "defines.h";
+#include "request.h"
+#include "defines.h"
 
 std::string getProcessPhaseStr(ProcessPhase phase)
 {
@@ -31,10 +33,16 @@ std::string makeRequest(ProcessPhase phase, std::string data, bool verbose = fal
 		curlpp::Cleanup curlCleaner;
 		curlpp::Easy httpRequest;
 		std::ostringstream httpResponse;
+		std::list<std::string> headers;
+		headers.push_back("Content-Type: application/json");
+		headers.push_back("Accept: application/json");
 		httpRequest.setOpt(new curlpp::options::WriteStream(&httpResponse));
 		httpRequest.setOpt(new curlpp::options::Url(getProcessPhaseStr(phase)));
 		httpRequest.setOpt(new curlpp::options::PostFields(data));
-		httpRequest.setOpt(new curlpp::options::PostFieldSize(data.size()));
+		httpRequest.setOpt(new curlpp::options::PostFieldSize(static_cast<long>(data.size())));
+		httpRequest.setOpt(new curlpp::options::HttpHeader(headers));
+		httpRequest.setOpt(new curlpp::options::ConnectTimeout(5L));
+		httpRequest.setOpt(new curlpp::options::Timeout(30L));
 		if (verbose)
 		{
 

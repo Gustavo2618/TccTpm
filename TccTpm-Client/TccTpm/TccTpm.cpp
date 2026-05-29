@@ -20,7 +20,10 @@ TpmData tpmdata;
 
 int main()
 {
-	InitTpm();
+	try {
+	if (InitTpm() != 0) {
+		return std::cout << ">>>Falha ao inicializar TPM." << std::endl, -1;
+	}
 	std::cout << "Tpm inicializado!\n";
 	
 	//Processo de provisionamento de chaves
@@ -28,22 +31,26 @@ int main()
 	TccTpm::processProvisioning(tpmdata.ek, tpmdata.ekhandle, tpmdata.ak, tpmdata.akhandle, tpmdata.akResponse, tpmdata.ekpubContent, tpmdata.akpubContent);
 	
 
-	//Processo de Certificação de uma chave criada pelo tpm
+	//Processo de Certificaï¿½ï¿½o de uma chave criada pelo tpm
 	TccTpm::processCertify(tpmdata.akhandle, tpmdata.certify, tpmdata.certifyInfo, tpmdata.certifySignatureBytes);
 	
-	//Realizando primeira comunicação com servidor para a certificação da chave de atestação
+	//Realizando primeira comunicaï¿½ï¿½o com servidor para a certificaï¿½ï¿½o da chave de atestaï¿½ï¿½o
 	std::string responseProofOfPossetion = communicationProofOfPossetion();
 	
-	if (responseProofOfPossetion.empty())
+	if (responseProofOfPossetion.empty() || responseProofOfPossetion == "Request Error")
 	{
 		return std::cout << ">>>Sem resposta do servidor..." << std::endl, -1;
 	}
 	std::cout << "\n>>>Processo de prova de posse terminado com sucesso!\n" << std::endl;
 
-	//Verificando Secret enviado pelo servidor e rebendo secret para atestação com o quote
+	//Verificando Secret enviado pelo servidor e rebendo secret para atestaï¿½ï¿½o com o quote
 	std::cout << ">>>Inicio do processo de challenge do cliente!" << std::endl;
 	TccTpm::JsonResponseProofOfPossetion(responseProofOfPossetion);
 	TpmCpp::ByteVec freshNonce = communicationSendRecoveredSecretForAttestation(tpmdata.credentialFromServer, tpmdata.secretFromServer);
+	if (freshNonce.empty())
+	{
+		return std::cout << ">>>Falha ao obter nonce de atestacao." << std::endl, -1;
+	}
 	std::cout << "\n>>>FreshNonce: ";
 	for (int i = 0; i < freshNonce.size(); i++)
 	{
@@ -59,7 +66,7 @@ int main()
 	
 	
 	
-	if (!communicationSendQuoteForAttestation())
+	if (communicationSendQuoteForAttestation())
 	{
 		std::cout << ">>>Fim do processo de atestacao utilizando quote cliente autenticado!" << std::endl;
 	}
@@ -68,5 +75,15 @@ int main()
 	}
 
 	ShutDownTpm();
+	return 0;
+	}
+	catch (const std::exception& ex) {
+		std::cout << ">>>Excecao na execucao do cliente: " << ex.what() << std::endl;
+		return -1;
+	}
+	catch (...) {
+		std::cout << ">>>Excecao desconhecida na execucao do cliente." << std::endl;
+		return -1;
+	}
 }
 

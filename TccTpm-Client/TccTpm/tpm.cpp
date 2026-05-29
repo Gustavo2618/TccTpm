@@ -49,23 +49,53 @@ namespace TccTpm {
 	TpmCpp::ByteVec processActivateCredential(std::string& credentialFromServer, std::string& secretFromServer) {
 		TpmCpp::ByteVec credentialBytes = base64Decode(credentialFromServer);
 		TpmCpp::ByteVec secretBytes = base64Decode(secretFromServer);
+		if (credentialBytes.empty() || secretBytes.size() < 3) {
+			std::cout << ">>>Dados invalidos recebidos para ActivateCredential." << std::endl;
+			return {};
+		}
 		std::cout << "\n>>>Processo de Activate Credential para atestacao.\n" << std::endl;
 		std::cout << ">>>Bytes da credencial: ";
 		printBytesHex(credentialBytes);
 		std::cout << ">>>Segredo em bytes: ";
 		printBytesHex(secretBytes);
 		std::cout << ">>>Blob da credential:\n\n ";
-		TpmCpp::TPM2B_ID_OBJECT credentialBlob = TpmCpp::TPM2B_ID_OBJECT::fromBytes(credentialBytes);
-		std::cout << credentialBlob.ToString() << std::endl;
+		TpmCpp::TPM2B_ID_OBJECT credentialBlob;
 		TpmCpp::ByteVec newSecretBytes;
-		for (int i = 2; i < secretBytes.size(); i++) {
-			newSecretBytes.push_back(secretBytes[i]);
+		try {
+			credentialBlob = TpmCpp::TPM2B_ID_OBJECT::fromBytes(credentialBytes);
+			TpmCpp::TPM2B_ENCRYPTED_SECRET encryptedSecret = TpmCpp::TPM2B_ENCRYPTED_SECRET::fromBytes(secretBytes);
+			newSecretBytes = encryptedSecret.secret;
+		}
+		catch (const std::exception& ex) {
+			std::cout << ">>>Excecao ao desempacotar credential/secret: " << ex.what() << std::endl;
+			return {};
+		}
+		catch (...) {
+			std::cout << ">>>Excecao desconhecida ao desempacotar credential/secret." << std::endl;
+			return {};
+		}
+		std::cout << credentialBlob.ToString() << std::endl;
+		if (newSecretBytes.empty()) {
+			std::cout << ">>>Secret vazio apos desempacotar TPM2B_ENCRYPTED_SECRET." << std::endl;
+			return {};
 		}
 		
-		TpmCpp::ByteVec recoveredSecret = tpmdata.tpm._AllowErrors().ActivateCredential(tpmdata.akhandle, tpmdata.ekhandle, credentialBlob.credential, newSecretBytes);
+		TpmCpp::ByteVec recoveredSecret;
+		try {
+			recoveredSecret = tpmdata.tpm._AllowErrors().ActivateCredential(tpmdata.akhandle, tpmdata.ekhandle, credentialBlob.credential, newSecretBytes);
+		}
+		catch (const std::exception& ex) {
+			std::cout << ">>>Excecao em ActivateCredential: " << ex.what() << std::endl;
+			return {};
+		}
+		catch (...) {
+			std::cout << ">>>Excecao desconhecida em ActivateCredential." << std::endl;
+			return {};
+		}
 		//verificando se o activate Credential deu certo.
-		if (tpmdata.tpm._GetLastResponseCode() != TpmCpp::TPM_RC::SUCCESS) {
+		if (!tpmdata.tpm._LastCommandSucceeded()) {
 			std::cout << ">>>Falha ao realizar o activateCredential " << TpmCpp::EnumToStr(tpmdata.tpm._GetLastResponseCode()) << std::endl;
+			return {};
 		}
 
 		//Enviando recoveredSecret para o server.
@@ -76,7 +106,7 @@ namespace TccTpm {
 	}
 
 	//processo de quote para enviar ao servidor
-	void processQuote(std::vector<UINT32>& pcrsToMakeQuote, TpmCpp::ByteVec& Nonce, std::string& encodedQuoteForServer, std::string& encodedPcrs, std::string& encodedSignatureQuote) {
+	void processQuote(std::vector<uint32_t>& pcrsToMakeQuote, TpmCpp::ByteVec& Nonce, std::string& encodedQuoteForServer, std::string& encodedPcrs, std::string& encodedSignatureQuote) {
 	
 		std::vector<TpmCpp::TPMS_PCR_SELECTION>digestFromPcrs{ TpmCpp::TPMS_PCR_SELECTION(TpmCpp::TPM_ALG_ID::SHA256, pcrsToMakeQuote) };
 		tpmdata.readingDigestFromPcrs = tpmdata.tpm.PCR_Read(digestFromPcrs);
@@ -89,7 +119,7 @@ namespace TccTpm {
 		std::cout << ">>>Digest dos pcr's: \n\n" << tpmdata.readingDigestFromPcrs.ToString() << std::endl;
 		tpmdata.quote = tpmdata.tpm._AllowErrors().Quote(tpmdata.akhandle, Nonce, TpmCpp::TPMS_NULL_SIG_SCHEME(), digestFromPcrs);
 	
-		if (tpmdata.tpm._GetLastResponseCode() != TpmCpp::TPM_RC::SUCCESS) {
+		if (!tpmdata.tpm._LastCommandSucceeded()) {
 			std::cout << "Falha ao tentar criar o quote! " << TpmCpp::EnumToStr(tpmdata.tpm._GetLastResponseCode()) << std::endl;
 		}
 		std::cout << tpmdata.quote.ToString() << std::endl;
@@ -100,7 +130,7 @@ namespace TccTpm {
 		TpmCpp::ByteVec tempBytevec;
 		tempBytevec.reserve((quoteSignaturebytes.size() - 4));
 		tempBytevec.insert(tempBytevec.begin(), quoteSignaturebytes.begin() + 4, quoteSignaturebytes.end());
-		//encodando todas as informações do quote
+		//encodando todas as informaï¿½ï¿½es do quote
 		encodedSignatureQuote = base64Encode(tempBytevec,true);
 		encodedQuoteForServer = base64Encode(tpmdata.quote.quoted.toBytes(), true);
 		encodedPcrs = base64Encode(tempVec, true);

@@ -52,7 +52,7 @@ func VerifyCertify(ek crypto.PublicKey, ak tpm2.Public, certifydata []byte, cert
 	credential, encryptedSecret, err := GenerateHere(certify.AttestedCertifyInfo.Name.Digest, ek, symBlockSize, nonce)
 
 	if err != nil {
-		return nil, structs.ChallengeResponse{}, nil
+		return nil, structs.ChallengeResponse{}, err
 	}
 	return nonce, structs.ChallengeResponse{
 		Credential:      credential,

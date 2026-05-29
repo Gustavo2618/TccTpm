@@ -29,7 +29,7 @@ TpmCpp::TPM_HANDLE makeAttestationKey(TpmCpp::TPM_HANDLE& ekHandle, KeyType& key
 {
 	std::cout << "\n>>>Gerando a Chave AK...." << std::endl;
 	auto tempAkKey = tpmdata.tpm._AllowErrors().Create(ekHandle, {}, Templates::akRsaTemplate(), {}, {});
-	if (tpmdata.tpm._GetLastResponseCode() != TpmCpp::TPM_RC::SUCCESS)
+	if (!tpmdata.tpm._LastCommandSucceeded())
 	{
 		std::cout << ">>>Falha no comando ! " << TpmCpp::EnumToStr(tpmdata.tpm._GetLastResponseCode()) << std::endl;
 

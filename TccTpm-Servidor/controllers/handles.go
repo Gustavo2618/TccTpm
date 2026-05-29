@@ -27,7 +27,8 @@ func InitialCommunication(w http.ResponseWriter, r *http.Request) {
 
 	ec, err := flows.InitialChallenge(requestData.Data)
 	if err != nil {
-		fmt.Println(">>>Error ao tentar fazer o provisioning..")
+		http.Error(w, ">>>Error ao tentar fazer o provisioning: "+err.Error(), http.StatusInternalServerError)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(ec)
@@ -74,7 +75,11 @@ func VerifyingQuote(w http.ResponseWriter, r *http.Request) {
 	fmt.Printf(">>>Assinatura do quote : %x\n\n", quote.QuoteSignature)
 	fmt.Printf(">>>Pcrs enviados pelo cliente : %x\n\n", quote.PcrsFromClient)
 	//devolvendo o quote
-	attestationData, _ := tpm2.DecodeAttestationData(quote.Quote)
+	attestationData, err := tpm2.DecodeAttestationData(quote.Quote)
+	if err != nil {
+		http.Error(w, "\n>>>Erro ao decodificar o quote: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	//verificar Nonce
 	if !flows.NonceCheck(attestationData.ExtraData) {
 		http.Error(w, "\n>>>Falha ao verificar o freshNonce do quote.", http.StatusUnauthorized)

@@ -14,9 +14,10 @@ func CheckSignature(pub tpm2.Public, attestData []byte, signature []byte) error 
 	}
 
 	key, ok := pubKey.(*rsa.PublicKey)
-	if ok {
-		fmt.Println("\n>>>É uma chave Publica RSA...")
+	if !ok {
+		return fmt.Errorf("\n>>>Chave publica nao eh RSA")
 	}
+	fmt.Println("\n>>>É uma chave Publica RSA...")
 
 	sigScheme := pub.RSAParameters.Sign
 	hash, err := sigScheme.Hash.Hash()
@@ -37,7 +38,10 @@ func CheckSignatureQuote(pub tpm2.Public, attestData []byte, signature []byte) e
 		return err
 	}
 
-	key, _ := pubKey.(*rsa.PublicKey)
+	key, ok := pubKey.(*rsa.PublicKey)
+	if !ok {
+		return fmt.Errorf("\n>>>Chave publica do quote nao eh RSA")
+	}
 	sigScheme := pub.RSAParameters.Sign
 	hash, err := sigScheme.Hash.Hash()
 

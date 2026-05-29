@@ -1,5 +1,6 @@
 #include<iostream>
 #include<json/json.h>
+#include<stdexcept>
 #include "jsonHandler.h"
 #include "communication.h"
 #include "structs.h"
@@ -43,7 +44,12 @@ namespace TccTpm {
 	void JsonResponseProofOfPossetion(std::string& responseFromServer) {
 		Json::Reader jsonReader;
 		Json::Value responseInitialChallengeJson;
-		jsonReader.parse(responseFromServer, responseInitialChallengeJson);
+		if (!jsonReader.parse(responseFromServer, responseInitialChallengeJson)) {
+			throw std::runtime_error(">>>Resposta invalida do servidor para ProofOfPossetion.");
+		}
+		if (!responseInitialChallengeJson.isMember("credential") || !responseInitialChallengeJson.isMember("encryptedSecret")) {
+			throw std::runtime_error(">>>JSON sem credential/encryptedSecret.");
+		}
 		tpmdata.credentialFromServer = responseInitialChallengeJson["credential"].asString();
 		tpmdata.secretFromServer = responseInitialChallengeJson["encryptedSecret"].asString();
 	}
@@ -51,8 +57,14 @@ namespace TccTpm {
 	std::string JsonResponseRecoveredSecret(std::string& responseSecretFromServer) {
 		Json::Reader jsonReader;
 		Json::Value responseJsonSecret;
-		jsonReader.parse(responseSecretFromServer, responseJsonSecret);
+		if (!jsonReader.parse(responseSecretFromServer, responseJsonSecret)) {
+			throw std::runtime_error(">>>Resposta invalida do servidor para o secret de atestacao.");
+		}
+		if (!responseJsonSecret.isMember("nonce") || !responseJsonSecret.isMember("PCRS")) {
+			throw std::runtime_error(">>>JSON sem nonce/PCRS.");
+		}
 		std::string newNonce = responseJsonSecret["nonce"].asString();
+		tpmdata.pcrsToMakeQuote.clear();
 		for (const auto& pcrValue : responseJsonSecret["PCRS"]) {
 			tpmdata.pcrsToMakeQuote.push_back(pcrValue.asUInt());
 		}

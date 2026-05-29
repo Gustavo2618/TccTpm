@@ -2,6 +2,7 @@
 
 #include<Tpm2.h>
 #include <iostream>
+#include <cstdint>
 #include "Enum.h"
 
 struct TpmData {
@@ -19,7 +20,7 @@ struct TpmData {
     TpmCpp::TpmTcpDevice tcpDevice;
     bool useSimulator = false;
     KeyType keyType = KeyType::rsa;
-    std::vector<UINT32> pcrsToMakeQuote;
+    std::vector<uint32_t> pcrsToMakeQuote;
     TpmCpp::QuoteResponse quote;
     TpmCpp::PCR_ReadResponse readingDigestFromPcrs;
 };
