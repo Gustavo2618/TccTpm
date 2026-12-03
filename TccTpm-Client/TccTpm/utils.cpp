@@ -1,8 +1,85 @@
 #include<iostream>
+#include <chrono>
+#include <fstream>
+#include <iomanip>
+#include <vector>
 #include "utils.h"
 #include "structs.h"
 
 extern TpmData tpmdata;
+
+namespace {
+	struct TimingSample {
+		std::string stage;
+		double durationMs;
+	};
+
+	const char* timingFile = "attestation_timings.csv";
+	std::string currentRunId;
+	std::vector<TimingSample> currentTimingSamples;
+}
+
+void beginTimingRun()
+{
+	const auto now = std::chrono::system_clock::now().time_since_epoch();
+	const auto runId = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
+	currentRunId = std::to_string(runId);
+	currentTimingSamples.clear();
+}
+
+std::string currentTimingRunId()
+{
+	return currentRunId;
+}
+
+void recordTimingSample(const std::string& stage, std::chrono::steady_clock::duration duration)
+{
+	if (currentRunId.empty()) {
+		std::cerr << ">>>Medicao nao inicializada; amostra nao registrada." << std::endl;
+		return;
+	}
+
+	const double durationMs = std::chrono::duration<double, std::milli>(duration).count();
+	currentTimingSamples.push_back({ stage, durationMs });
+}
+
+bool finishTimingRun(bool successful)
+{
+	if (!successful) {
+		currentTimingSamples.clear();
+		currentRunId.clear();
+		return true;
+	}
+
+	std::ifstream existingFile(timingFile, std::ios::binary | std::ios::ate);
+	const bool writeHeader = !existingFile || existingFile.tellg() == std::streampos(0);
+	std::ofstream outputFile(timingFile, std::ios::out | std::ios::app);
+	if (!outputFile) {
+		std::cerr << ">>>Nao foi possivel abrir o arquivo de medicoes: " << timingFile << std::endl;
+		return false;
+	}
+
+	if (writeHeader) {
+		outputFile << "run_id,stage,duration_ms\n";
+	}
+
+	outputFile << std::fixed << std::setprecision(6);
+	for (const TimingSample& sample : currentTimingSamples) {
+		outputFile << currentRunId << ',' << sample.stage << ',' << sample.durationMs << '\n';
+	}
+
+	outputFile.flush();
+	if (!outputFile) {
+		std::cerr << ">>>Falha ao gravar as medicoes no arquivo: " << timingFile << std::endl;
+		return false;
+	}
+
+	currentTimingSamples.clear();
+	currentRunId.clear();
+	std::cout << ">>>Medicoes adicionadas ao arquivo " << timingFile
+		<< " no diretorio de execucao." << std::endl;
+	return true;
+}
 
 int InitTpm()
 {

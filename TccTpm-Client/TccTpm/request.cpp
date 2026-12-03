@@ -8,6 +8,16 @@
 
 #include "request.h"
 #include "defines.h"
+#include "utils.h"
+
+namespace {
+	bool uncertainCommunicationFailure = false;
+}
+
+bool hasUncertainCommunicationFailure()
+{
+	return uncertainCommunicationFailure;
+}
 
 std::string getProcessPhaseStr(ProcessPhase phase)
 {
@@ -36,6 +46,10 @@ std::string makeRequest(ProcessPhase phase, std::string data, bool verbose = fal
 		std::list<std::string> headers;
 		headers.push_back("Content-Type: application/json");
 		headers.push_back("Accept: application/json");
+		const std::string timingRunId = currentTimingRunId();
+		if (!timingRunId.empty()) {
+			headers.push_back("X-Attestation-Run-ID: " + timingRunId);
+		}
 		httpRequest.setOpt(new curlpp::options::WriteStream(&httpResponse));
 		httpRequest.setOpt(new curlpp::options::Url(getProcessPhaseStr(phase)));
 		httpRequest.setOpt(new curlpp::options::PostFields(data));
@@ -61,11 +75,13 @@ std::string makeRequest(ProcessPhase phase, std::string data, bool verbose = fal
 	}
 	catch (curlpp::LogicError& e)
 	{
+		uncertainCommunicationFailure = true;
 		std::cout << e.what() << std::endl;
 		return "Request Error";
 	}
 	catch (curlpp::RuntimeError& e)
 	{
+		uncertainCommunicationFailure = true;
 		std::cout << e.what() << std::endl;
 		return "Request Error";
 	}

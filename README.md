@@ -136,6 +136,54 @@ Latest validated state in this repository:
 4. HTTP and JSON error handling were tightened in both client and server to avoid silent failures.
 5. End-to-end attestation still depends on server availability (`localhost:8080`) and TPM environment state.
 
+## Execution-Time Measurements
+
+The client records timing samples in `attestation_timings.csv` in its process working directory after a successful attestation. The file is appended to across runs and contains:
+
+- `run_id`: identifier for one client execution.
+- `stage`: measured TPM operation, client/server HTTP round trip, or total client flow.
+- `duration_ms`: elapsed time in milliseconds, measured with a monotonic clock.
+
+The HTTP round-trip measurements include network and server processing time as observed by the client. `client_flow_total` includes the complete client flow, including console output. Failed or rejected attestations are not added to the CSV.
+
+To run 100 sequential attestation attempts, start the server and run the client with:
+
+```powershell
+.\TccTpm.exe --100
+```
+
+Run this command from the directory in which the client should save its CSV. The client starts a separate process for each attempt and waits for it to exit before starting the next. Confirmed failures are counted and the batch continues; the final exit code is nonzero if any attempt failed. If a communication failure or unexpected process exit leaves the previous request's status uncertain, the batch stops rather than risk overlapping server operations. Run only one client batch at a time: the server does not isolate simultaneous attestation flows. Without `--100`, the client performs one attestation as before.
+
+The server records handler durations in `attestation_server_timings.csv` in its process working directory. It records `server_proof_of_possession`, `server_secret_check`, and `server_quote_verification`. Each sample uses the same `run_id` sent by the client in the `X-Attestation-Run-ID` HTTP header. Server samples include request decoding, handler processing and logging, and response writing. Requests without this header, including the synthetic integration tests, are not recorded.
+
+For the thesis, collect at least 30 successful, sequential runs using the same TPM and environment. Do not mix hardware TPM and simulator results. For each stage, calculate the sample mean `x_bar`, sample standard deviation `s`, and the 95% confidence interval:
+
+`x_bar +/- t(0.975, n-1) * s / sqrt(n)`
+
+For server-side analysis, retain only the `run_id` values that appear in the client's CSV, because the server also records requests from failed runs. For 30 samples, `t(0.975, 29)` is approximately `2.045`. Report the environment and distinguish TPM-command, server-handler, and HTTP round-trip durations.
+
+### Mapeamento das medições
+
+Os identificadores do CSV permanecem em inglês para preservar a compatibilidade com os registros existentes.
+
+| Identificador (`stage`) | Descrição |
+| --- | --- |
+| `tpm_initialize` | Inicialização da comunicação com o TPM. |
+| `ek_create_primary` | Criação da chave EK. |
+| `ak_create` | Criação da chave AK. |
+| `ak_load` | Carregamento da chave AK. |
+| `ak_certify` | Execução do comando de certificação da AK. |
+| `activate_credential` | Execução do comando de ativação da credencial. |
+| `pcr_read` | Leitura dos PCRs selecionados. |
+| `quote_generate` | Geração do quote pelo TPM. |
+| `http_proof_of_possession_round_trip` | Ida e volta da requisição de prova de posse. |
+| `http_secret_check_round_trip` | Ida e volta da requisição de verificação do segredo. |
+| `http_quote_verification_round_trip` | Ida e volta da requisição de verificação do quote. |
+| `client_flow_total` | Duração total do fluxo do cliente, incluindo mensagens no console. |
+| `server_proof_of_possession` | Processamento da prova de posse no servidor. |
+| `server_secret_check` | Processamento da verificação do segredo no servidor. |
+| `server_quote_verification` | Processamento da verificação do quote no servidor. |
+
 ## Troubleshooting
 
 - Build fails in client due to missing props/package:

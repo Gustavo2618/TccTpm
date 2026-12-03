@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include<iomanip>
+#include <chrono>
 #include <string.h>
 #include "tpm.h"
 #include "Enum.h"
@@ -34,7 +35,9 @@ namespace TccTpm {
 	//processo para certificar uma chave do tpm.
 	void processCertify(TpmCpp::TPM_HANDLE& akHandle, TpmCpp::CertifyResponse& certifyData, std::string& certifyInfo, TpmCpp::ByteVec& certifySignatureBytes) {
 		std::cout << "\n\n>>>Certificando que a Chave AK vem do TPM usando Certify.\n" << std::endl;
+		const auto certifyStart = std::chrono::steady_clock::now();
 		certifyData = tpmdata.tpm.Certify(akHandle, akHandle, {}, TpmCpp::TPMS_NULL_SIG_SCHEME());
+		recordTimingSample("ak_certify", std::chrono::steady_clock::now() - certifyStart);
 		std::cout << certifyData.ToString();
 		certifyInfo = base64Encode(certifyData.certifyInfo.toBytes(), true);
 		std::cout << "\n\n>>>CerifyInfo: ";
@@ -82,7 +85,9 @@ namespace TccTpm {
 		
 		TpmCpp::ByteVec recoveredSecret;
 		try {
+			const auto activateStart = std::chrono::steady_clock::now();
 			recoveredSecret = tpmdata.tpm._AllowErrors().ActivateCredential(tpmdata.akhandle, tpmdata.ekhandle, credentialBlob.credential, newSecretBytes);
+			recordTimingSample("activate_credential", std::chrono::steady_clock::now() - activateStart);
 		}
 		catch (const std::exception& ex) {
 			std::cout << ">>>Excecao em ActivateCredential: " << ex.what() << std::endl;
@@ -109,7 +114,9 @@ namespace TccTpm {
 	void processQuote(std::vector<uint32_t>& pcrsToMakeQuote, TpmCpp::ByteVec& Nonce, std::string& encodedQuoteForServer, std::string& encodedPcrs, std::string& encodedSignatureQuote) {
 	
 		std::vector<TpmCpp::TPMS_PCR_SELECTION>digestFromPcrs{ TpmCpp::TPMS_PCR_SELECTION(TpmCpp::TPM_ALG_ID::SHA256, pcrsToMakeQuote) };
+		const auto pcrReadStart = std::chrono::steady_clock::now();
 		tpmdata.readingDigestFromPcrs = tpmdata.tpm.PCR_Read(digestFromPcrs);
+		recordTimingSample("pcr_read", std::chrono::steady_clock::now() - pcrReadStart);
 		//pegando o digest de todos os PCR's
 		TpmCpp::ByteVec tempVec;
 		for (int i = 0; i < tpmdata.readingDigestFromPcrs.pcrValues.size(); i++) {
@@ -117,8 +124,10 @@ namespace TccTpm {
 		}
 		
 		std::cout << ">>>Digest dos pcr's: \n\n" << tpmdata.readingDigestFromPcrs.ToString() << std::endl;
+		const auto quoteStart = std::chrono::steady_clock::now();
 		tpmdata.quote = tpmdata.tpm._AllowErrors().Quote(tpmdata.akhandle, Nonce, TpmCpp::TPMS_NULL_SIG_SCHEME(), digestFromPcrs);
-	
+		recordTimingSample("quote_generate", std::chrono::steady_clock::now() - quoteStart);
+
 		if (!tpmdata.tpm._LastCommandSucceeded()) {
 			std::cout << "Falha ao tentar criar o quote! " << TpmCpp::EnumToStr(tpmdata.tpm._GetLastResponseCode()) << std::endl;
 		}

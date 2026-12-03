@@ -12,3 +12,4 @@ enum ProcessPhase
 };
 std::string getProcessPhaseStr(ProcessPhase phase);
 std::string makeRequest(ProcessPhase phase, std::string data, bool verbose);
+bool hasUncertainCommunicationFailure();

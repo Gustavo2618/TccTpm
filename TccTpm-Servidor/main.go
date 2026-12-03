@@ -5,7 +5,7 @@ import (
 	"log"
 	"net/http"
 
-	//"github.com/google/go-tpm/legacy/tpm2"
+	//"github.com/google/go-tpm/legacy/tpm
 	"github.com/gorilla/mux"
 )
 

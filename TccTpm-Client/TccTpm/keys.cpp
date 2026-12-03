@@ -1,4 +1,5 @@
 #include <iostream>
+#include <chrono>
 #include <string>
 #include <memory>
 #include <stdexcept>
@@ -7,13 +8,16 @@
 #include "templates.h"
 #include "Enum.h"
 #include "structs.h"
+#include "utils.h"
 
 extern TpmData tpmdata;
 
 void createEKey(TpmCpp::TPMT_PUBLIC& ek, TpmCpp::TPM_HANDLE& ekhandle)
 {
 	std::cout << "\n>>>Gerando a Chave EK...\n" << std::endl;
+	const auto createStart = std::chrono::steady_clock::now();
 	auto createPrimaryResponse = makeEndorsementKey(tpmdata.keyType);
+	recordTimingSample("ek_create_primary", std::chrono::steady_clock::now() - createStart);
 	ek = createPrimaryResponse.outPublic;
 	ekhandle = createPrimaryResponse.handle;
 	std::cout << ek.ToString() << std::endl;
@@ -28,7 +32,9 @@ TpmCpp::CreatePrimaryResponse makeEndorsementKey(KeyType keyType)
 TpmCpp::TPM_HANDLE makeAttestationKey(TpmCpp::TPM_HANDLE& ekHandle, KeyType& keyType, TpmCpp::TPMT_PUBLIC &ak, TpmCpp::TPM_HANDLE &akhandle, TpmCpp::CreateResponse &akResponse)
 {
 	std::cout << "\n>>>Gerando a Chave AK...." << std::endl;
+	const auto createStart = std::chrono::steady_clock::now();
 	auto tempAkKey = tpmdata.tpm._AllowErrors().Create(ekHandle, {}, Templates::akRsaTemplate(), {}, {});
+	recordTimingSample("ak_create", std::chrono::steady_clock::now() - createStart);
 	if (!tpmdata.tpm._LastCommandSucceeded())
 	{
 		std::cout << ">>>Falha no comando ! " << TpmCpp::EnumToStr(tpmdata.tpm._GetLastResponseCode()) << std::endl;
@@ -46,6 +52,9 @@ TpmCpp::TPM_HANDLE makeAttestationKey(TpmCpp::TPM_HANDLE& ekHandle, KeyType& key
 	//std::cout << akhandle.ToString() << std::endl;
 	akResponse = tempAkKey;
 	std::cout << "\n>>>AK criada com sucesso!" << std::endl;
-	
-	return tpmdata.tpm.Load(ekHandle, tempAkKey.outPrivate, tempAkKey.outPublic);
+
+	const auto loadStart = std::chrono::steady_clock::now();
+	TpmCpp::TPM_HANDLE loadedAkHandle = tpmdata.tpm.Load(ekHandle, tempAkKey.outPrivate, tempAkKey.outPublic);
+	recordTimingSample("ak_load", std::chrono::steady_clock::now() - loadStart);
+	return loadedAkHandle;
 }
